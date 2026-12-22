@@ -1,0 +1,8 @@
+# Install with pip --no-deps: UnityPy's audio and texture converters are not used.
+UnityPy==1.25.4
+attrs==26.1.0
+Brotli==1.2.1
+fsspec==2026.9.0
+lz4==4.4.5
+pillow==13.0.0
+tpk_ar==0.2.4
