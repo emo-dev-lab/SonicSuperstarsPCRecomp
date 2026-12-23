@@ -41,7 +41,7 @@ def run_checks(compiler=None):
     known_c_tests = {"test_input_bind.c", "test_shader_handles.c", "test_sonic_map_base.c",
                      "test_vk_device_select.c", "test_nvrm_trace.c", "test_atomic128.c", "test_render_scale.c", "test_gl_scale_upload.c",
                      "test_vk_render_scale.c", "test_vk_retire.c", "test_vk_submit_owner.c", "test_vk_present_scale.c", "test_vk_scale_default.c",
-                     "test_audio.c", "test_record_time.c"}
+                     "test_audio.c", "test_record_time.c", "test_vk_loader_linux.c"}
     unknown = sorted(path.name for path in (ROOT / "tests").glob("test_*.c") if path.name not in known_c_tests)
     if unknown:
         raise ValueError("No regression command is configured for: " + ", ".join(unknown))
@@ -81,6 +81,9 @@ def run_checks(compiler=None):
                                  ROOT / "runtime" / "cpu_helpers.c", "-Wl,--gc-sections"]),
         ])
     else:
+        cases.append(("Vulkan loader symbol isolation", ["-I" + str(include), "-I" + str(ROOT / "runtime" / "nvn" / "host" / "linux"),
+                                                          "-D_GNU_SOURCE", "-pthread", "-rdynamic", ROOT / "tests" / "test_vk_loader_linux.c",
+                                                          ROOT / "runtime" / "nvn" / "vk" / "vk_fn.c", "-ldl"]))
         print("NOT RUN: Windows-only NV resource manager and 128-bit atomic tests.", flush=True)
     with tempfile.TemporaryDirectory(prefix="sonic-regressions-") as tmp:
         for index, (name, flags) in enumerate(cases):

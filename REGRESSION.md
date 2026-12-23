@@ -27,6 +27,8 @@ subfolder and selects it for the build. Existing candidates are never overwritte
 
 The automated runner executes the available Python and native tests; Windows-only tests are reported as not run
 on Linux. The historical audio/recording test files and level 2 homebrew programs are missing from this checkout.
+On Linux, the Vulkan loader check verifies that runtime function pointers do not override the loader's functions.
+It also exercises the installed Vulkan loader when available, and reports a skip when no loader is installed.
 Cross-platform builds, those missing checks, gameplay and Intel validation must be performed separately; checking
 their boxes without actual evidence does not make them pass. Inspect the complete output before publication.
 The release builder also runs its own compiler, runtime and archive checks.

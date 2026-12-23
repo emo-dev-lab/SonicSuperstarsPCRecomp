@@ -1,6 +1,7 @@
 /* SwitchRecomp - Copyright 2026 MZ Labs
    Licensed under the GNU Affero General Public License v3.0; see LICENSE.txt and NOTICE.txt. */
 #include "../runtime/nvn/vk/vk_scale_transfer.h"
+#include "../runtime/nvn/vk/vk_scale_depth.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -273,6 +274,63 @@ static void run_depth_resize_case(VkPhysicalDevice physical, VkQueue queue, VkCo
     free_image(&original); free_image(&scaled); free_image(&restored); free_buffer(&input); free_buffer(&output);
 }
 
+static void run_depth_integer_resize_case(VkPhysicalDevice physical, VkQueue queue, VkCommandPool pool) {
+    const VkFormat format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+    const VkImageAspectFlags aspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
+    VkFormatProperties props;
+    vkGetPhysicalDeviceFormatProperties(physical, VK_FORMAT_R8_UINT, &props);
+    CHECK((props.optimalTilingFeatures & needed) == needed);
+    vkGetPhysicalDeviceFormatProperties(physical, VK_FORMAT_R32_UINT, &props);
+    CHECK((props.optimalTilingFeatures & needed) == needed);
+    buffer_t input = make_buffer(80), output = make_buffer(80), scratch = make_buffer(8 * 8 * 4);
+    for (uint32_t i = 0; i < 16; i++) {
+        float depth = (float)i / 16.0f;
+        memcpy(input.map + 4 * i, &depth, 4);
+        input.map[64 + i] = (uint8_t)(i * 13);
+    }
+    memset(output.map, 0, 80);
+    image_t original = make_image_format(4, 4, 1, format), scaled = make_image_format(8, 8, 1, format);
+    image_t restored = make_image_format(4, 4, 1, format);
+    image_t a[4] = {make_image_format(4, 4, 1, VK_FORMAT_R32_UINT), make_image_format(8, 8, 1, VK_FORMAT_R32_UINT),
+                    make_image_format(4, 4, 1, VK_FORMAT_R8_UINT), make_image_format(8, 8, 1, VK_FORMAT_R8_UINT)};
+    image_t b[4] = {make_image_format(8, 8, 1, VK_FORMAT_R32_UINT), make_image_format(4, 4, 1, VK_FORMAT_R32_UINT),
+                    make_image_format(8, 8, 1, VK_FORMAT_R8_UINT), make_image_format(4, 4, 1, VK_FORMAT_R8_UINT)};
+    vkr_depth_scale_plane up[] = {{a[0].image, a[1].image, VK_IMAGE_ASPECT_DEPTH_BIT}, {a[2].image, a[3].image, VK_IMAGE_ASPECT_STENCIL_BIT}};
+    vkr_depth_scale_plane down[] = {{b[0].image, b[1].image, VK_IMAGE_ASPECT_DEPTH_BIT}, {b[2].image, b[3].image, VK_IMAGE_ASPECT_STENCIL_BIT}};
+    VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, NULL, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+    VkCommandBuffer cb; CHECK(vkAllocateCommandBuffers(dev, &ai, &cb) == VK_SUCCESS);
+    VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, NULL};
+    CHECK(vkBeginCommandBuffer(cb, &bi) == VK_SUCCESS);
+    image_barrier_aspects(cb, original.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, aspects);
+    VkBufferImageCopy copy[2] = {
+        {0, 0, 0, {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1}, {0, 0, 0}, {4, 4, 1}},
+        {64, 0, 0, {VK_IMAGE_ASPECT_STENCIL_BIT, 0, 0, 1}, {0, 0, 0}, {4, 4, 1}}
+    };
+    vkCmdCopyBufferToImage(cb, input.buffer, original.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 2, copy);
+    image_barrier_aspects(cb, original.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 1, aspects);
+    image_barrier_aspects(cb, scaled.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, aspects);
+    vkr_depth_scale_record(cb, original.image, scaled.image, 4, 4, 8, 8, scratch.buffer, up, 2);
+    image_barrier_aspects(cb, scaled.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 1, aspects);
+    image_barrier_aspects(cb, restored.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, aspects);
+    vkr_depth_scale_record(cb, scaled.image, restored.image, 8, 8, 4, 4, scratch.buffer, down, 2);
+    image_barrier_aspects(cb, restored.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 1, aspects);
+    vkCmdCopyImageToBuffer(cb, restored.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.buffer, 2, copy);
+    VkMemoryBarrier2 memory = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, NULL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                               VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT};
+    VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO, NULL, 0, 1, &memory, 0, NULL, 0, NULL};
+    vkCmdPipelineBarrier2(cb, &dependency);
+    CHECK(vkEndCommandBuffer(cb) == VK_SUCCESS);
+    VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 0, NULL, NULL, 1, &cb, 0, NULL};
+    CHECK(vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE) == VK_SUCCESS);
+    CHECK(vkQueueWaitIdle(queue) == VK_SUCCESS);
+    CHECK(memcmp(input.map, output.map, 80) == 0);
+    vkFreeCommandBuffers(dev, pool, 1, &cb);
+    for (unsigned i = 0; i < 4; i++) { free_image(&a[i]); free_image(&b[i]); }
+    free_image(&original); free_image(&scaled); free_image(&restored);
+    free_buffer(&input); free_buffer(&output); free_buffer(&scratch);
+}
+
 int main(int argc, char **argv) {
     const char *layer = "VK_LAYER_KHRONOS_validation", *extension = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
     VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, NULL, "scaled transfer test", 1, "test", 1, VK_API_VERSION_1_3};
@@ -282,6 +340,9 @@ int main(int argc, char **argv) {
     VkValidationFeatureEnableEXT feature = VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
     VkValidationFeaturesEXT validation = {VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT, &debug, 1, &feature, 0, NULL};
     VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, &validation, 0, &app, 1, &layer, 1, &extension};
+#ifdef VKR_TEST_NO_VALIDATION
+    ici.pNext = NULL; ici.enabledLayerCount = 0; ici.ppEnabledLayerNames = NULL;
+#endif
     VkInstance instance; CHECK(vkCreateInstance(&ici, NULL, &instance) == VK_SUCCESS);
     PFN_vkCreateDebugUtilsMessengerEXT create_debug = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT");
     PFN_vkDestroyDebugUtilsMessengerEXT destroy_debug = (PFN_vkDestroyDebugUtilsMessengerEXT)vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT");
@@ -318,6 +379,7 @@ int main(int argc, char **argv) {
     run_resize_case(queue, pool, 8);
     run_resize_case(queue, pool, 6);
     run_depth_resize_case(physical, queue, pool);
+    run_depth_integer_resize_case(physical, queue, pool);
     vkDestroyCommandPool(dev, pool, NULL);
     vkDestroyDevice(dev, NULL);
     destroy_debug(instance, messenger, NULL); vkDestroyInstance(instance, NULL);

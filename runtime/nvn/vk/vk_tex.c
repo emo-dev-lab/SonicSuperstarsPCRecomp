@@ -704,7 +704,10 @@ static int resize_target_check(const tex_t *t, const vkt_image *old, uint32_t wi
         old->d.format != t->d.format || (fp.optimalTilingFeatures & blit) != blit ||
         width < old->logical_w || height < old->logical_h ||
         !vkr_shader_scale_ratio(old->logical_w, old->logical_h, width, height, &ratio)) {
-        VKRED("target ser=%llu cannot be resized safely (%ux%u -> %ux%u)", (unsigned long long)t->serial, old->w, old->h, width, height);
+        VKRED("target ser=%llu cannot be resized safely (%ux%u -> %ux%u): cb %d class %d sparse %d async %d content %d view %d layers %u levels %u trim %u samples %#x aspect %#x conversion %d format flags %#x usage %#x texture flags %#x formats %#x/%#x blit %#x/%#x",
+              (unsigned long long)t->serial, old->w, old->h, width, height, vks_owned_cb() != NULL, old->cls, old->sp != NULL, old->as != NULL,
+              old->content, old->vtype, old->layers, old->levels, old->trim, old->samples, old->aspect, old->fi->conv, old->fi->flags,
+              old->usage, old->d.flags, old->d.format, t->d.format, fp.optimalTilingFeatures & blit, blit);
         return 0;
     }
     int promoting = width != old->logical_w || height != old->logical_h;
