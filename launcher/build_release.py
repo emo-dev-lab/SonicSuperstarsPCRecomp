@@ -37,6 +37,7 @@ def manifest(windows):
     python = "python/python.exe" if windows else "SonicSuperstarsLauncher"
     prepare_args = ["-u", "{install}/launcher/setup_game.py"] if windows else ["--setup"]
     game = "data/game/"
+    launcherExe = "SonicSuperstarsLauncher.exe" if windows else "SonicSuperstarsLauncher"
     return {
         "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
         "format": 1,
@@ -54,7 +55,8 @@ def manifest(windows):
                      "{install}/" + game + module],
             "label": "Recompiles your game locally. This can take a while.",
         },
-        "start": {"program": [game + executable]},
+        # "start": {"program": [game + executable]},
+        "start": {"program": [launcherExe]},
         "saves": ["{install}/" + game + "Sonic Superstars_data/save"],
     }
 
