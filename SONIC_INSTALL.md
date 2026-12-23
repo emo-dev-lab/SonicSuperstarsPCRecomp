@@ -7,7 +7,8 @@ encrypted packages.
 ## Install and play
 
 Download and extract the release for your operating system. On Windows, open `SonicSuperstarsLauncher.exe`; on Linux,
-open `SonicSuperstarsLauncher`. Choose the extracted folder and select **Install game**. Setup compiles locally and
+open `SonicSuperstarsLauncher`. Linux requires `python3` with Tkinter, ctypes and zlib on PATH, compatible with the
+release's bundled shader dependencies. Choose the extracted folder and select **Install game**. Setup compiles locally and
 copies the game data into the release's `data/game/` folder. This takes time and requires free disk space. Select
 **Play** when setup completes. GCC `-O1` and the more optimized GCC `-O2` are also available; `-O2` takes longer but
 may improve game performance. You can adjust CPU core threads; more threads use more CPU and memory. Compilation time
@@ -58,26 +59,27 @@ for one material; the texture-refresh option can increase CPU and memory bandwid
 
 ## Building release archives
 
-Build each archive on its target x64 operating system. Provide a relocatable Python distribution with Tkinter and
-its license, and a relocatable native GCC toolchain with license notices. The Windows Python tree needs
-`python.exe` and `pythonw.exe`; the Linux tree needs `bin/python3`. The GCC tree needs
+Build each archive on its target x64 operating system. Windows requires a relocatable Python distribution with
+Tkinter, its license, `python.exe` and `pythonw.exe`. Linux uses the system `python3` from PATH, both for building
+and on the target machine; Python and Clang are not bundled. Each platform also requires a relocatable native GCC
+toolchain with license notices. The GCC tree needs
 `Library/bin/x86_64-w64-mingw32-gcc.exe` or `bin/gcc.exe` on Windows, or `bin/gcc` on Linux.
-The Python folder selected for the release is separate from the interpreter running the builder. Its Tkinter,
+The Windows Python distribution is separate from the interpreter running the builder. Python's Tkinter,
 ctypes, and zlib imports are checked before compilation and again in the staged release.
-For shader preparation, install the pinned reader dependencies for the selected portable Python into the
+For shader preparation, install the pinned reader dependencies for the selected Python into the
 project's `.shaderdeps` folder before building. For example, on Windows:
 
 ```text
 python\python.exe -m pip install --no-deps --target .shaderdeps -r shader-requirements.txt
 ```
 
-On Linux, use the selected portable Python's `bin/python3` in the same command. Recreate `.shaderdeps` when
-changing Python version or target operating system. The builder checks these dependencies and bundles them with
+On Linux, use `python3` from PATH in the same command. Recreate `.shaderdeps` when changing Python version or target
+operating system, and ensure the target Linux Python can load its native modules. The builder checks these dependencies and bundles them with
 their notices. It also requires `spirv-opt` from SPIRV-Tools on the build host and packages that executable;
 validate the executable and its runtime-library compatibility on each target platform before distribution.
 
 ```text
-python launcher/build_release.py --python-home <portable-python> --toolchain <portable-gcc> --output <release-folder>
+python launcher/build_release.py --python-home <windows-python-folder-or-linux-python-executable> --toolchain <portable-gcc> --output <release-folder>
 ```
 
 For the optional Windows Clang mode, additionally provide `--clang-home <llvm-distribution>` and
@@ -93,10 +95,10 @@ repository and the compiler and libraries required to build the SwitchRecomp run
 compiles the Vulkan backend and includes its source and the shader translator. The imported NVN backend is based on
 Switch2RECOMP commit `63e385b82edd2ecfb2963e983631fad7457ca9d9`.
 Provide the appropriate OpenH264, Opus, and VP9 static libraries under `runtime/oh264`, `runtime/opus`, and
-`runtime/vp9` for the target platform. The release builder rejects missing media libraries, checks the bundled Python and compiler, compiles
+`runtime/vp9` for the target platform. The release builder rejects missing media libraries, checks Python and the bundled compiler, compiles
 the runtime from the current source, and rejects recognized game files and sensitive files from the package.
 Validate each archive on its target platform before distribution.
 
 SwitchRecomp is licensed under the GNU AGPL v3 and retains the notices and startup screen described in
-`LICENSE.txt` and `NOTICE.txt`. Bundled Python and GCC keep their own license notices. Before distributing an
+`LICENSE.txt` and `NOTICE.txt`. Bundled Windows Python and GCC keep their own license notices. Before distributing an
 archive, verify the redistribution and corresponding-source obligations of the exact bundled compiler and libraries.

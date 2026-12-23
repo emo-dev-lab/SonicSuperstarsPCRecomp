@@ -210,6 +210,7 @@ class SetupTests(unittest.TestCase):
         clang = self.release / "clang" / "bin" / "clang.exe"
         clang.parent.mkdir(parents=True)
         clang.touch()
+        (self.release / "bin" / "runtime_win64_win32.exe").touch()
 
         def fake_build(cmd, stage):
             self.assertEqual(cmd[cmd.index("-O") + 1], "1")
@@ -218,6 +219,7 @@ class SetupTests(unittest.TestCase):
 
         with mock.patch.object(setup_game, "ROOT", self.release), \
              mock.patch.object(setup_game.sys, "platform", "win32"), \
+             mock.patch.object(setup_game.shutil, "which", return_value=None), \
              mock.patch.object(setup_game, "bundled_compiler", return_value=self.root / "gcc"), \
              mock.patch.object(setup_game, "run_recompiler", side_effect=fake_build), \
              contextlib.redirect_stdout(io.StringIO()), \

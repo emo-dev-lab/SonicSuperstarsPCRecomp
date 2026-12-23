@@ -111,14 +111,14 @@ def load_candidate_state(folder):
     return candidate, data
 
 
-def default_portable_python():
-    return str(ROOT / "python")
+def default_python(windows):
+    return str(ROOT / "python") if windows else shutil.which("python3") or ""
 
 
 def default_clang_paths(windows):
     if windows:
         return str(ROOT / "clang"), str(ROOT / "clang" / "notices")
-    return "", ""
+    return shutil.which("clang") or "", ""
 
 
 def publish_local(candidate, destination, expected_digest, source_before, evidence, checks_time):
@@ -182,7 +182,7 @@ class ReleaseManager(tk.Tk):
         self.status = tk.StringVar(value="Run automated checks to begin.")
         clang, notices = default_clang_paths(sys.platform == "win32")
         self.paths = {
-            "python": tk.StringVar(value=default_portable_python()),
+            "python": tk.StringVar(value=default_python(sys.platform == "win32")),
             "toolchain": tk.StringVar(value=str(ROOT / "gcc")),
             "candidate": tk.StringVar(value=str(ROOT / "dist" / "release-candidates")),
             "publish": tk.StringVar(value=str(ROOT / "dist" / "releases")),
@@ -205,22 +205,32 @@ class ReleaseManager(tk.Tk):
         tabs.add(config, text="Build configuration")
         tabs.add(validation, text="Manual validation")
         tabs.add(log, text="Output")
-        for label, key, file in (
-            ("Portable Python", "python", False), ("GCC toolchain", "toolchain", False),
+        windows = sys.platform == "win32"
+        fields = [
+            ("Portable Python" if windows else "System Python (PATH)", "python", False if windows else None),
+            ("GCC toolchain", "toolchain", False),
             ("Candidate folder", "candidate", False), ("Published release folder", "publish", False),
-            ("Build compiler (optional)", "cc", True), ("Clang folder (Windows)", "clang", False),
-            ("Clang notices (Windows)", "notices", False),
-        ):
+            ("Build compiler (optional)", "cc", True),
+        ]
+        if windows:
+            fields += [("Clang folder (Windows)", "clang", False), ("Clang notices (Windows)", "notices", False)]
+        else:
+            fields += [("System Clang (PATH)", "clang", None)]
+        for label, key, file in fields:
             row = ttk.Frame(config)
             row.pack(fill="x", pady=5)
             ttk.Label(row, text=label, width=25).pack(side="left")
-            ttk.Entry(row, textvariable=self.paths[key]).pack(side="left", fill="x", expand=True)
-            ttk.Button(row, text="Browse...", command=lambda k=key, f=file: self.browse(k, f)).pack(side="left", padx=(8, 0))
+            ttk.Entry(row, textvariable=self.paths[key], state="readonly" if file is None else "normal").pack(side="left", fill="x", expand=True)
+            if file is not None:
+                ttk.Button(row, text="Browse...", command=lambda k=key, f=file: self.browse(k, f)).pack(side="left", padx=(8, 0))
+        python_help = ("Portable Python is packaged for users and must include Tkinter; "
+                       "it is separate from the Python running this manager.\n"
+                       "On Windows, clear both Clang fields only if you want a GCC-only release." if windows else
+                       "Linux releases use python3 and optionally clang from the target system's PATH. "
+                       "Python must include Tkinter; Clang is not bundled.")
         ttk.Label(config, text="Builds are local only. Existing archives are never overwritten.\n"
                               "Each operating system must build and validate its own archive.\n"
-                              "Portable Python is packaged for users and must include Tkinter; "
-                              "it is separate from the Python running this manager.\n"
-                              "On Windows, clear both Clang fields only if you want a GCC-only release.",
+                              + python_help,
                   justify="left", wraplength=850).pack(anchor="w", pady=15)
         ttk.Label(validation, text="After building the candidate, personally confirm each check and enter evidence "
                                    "(test machine, date, results or report location). Unavailable checks are not passes.",
@@ -250,9 +260,12 @@ class ReleaseManager(tk.Tk):
         if path:
             if key == "python":
                 try:
-                    build_release.validate_python_distribution(path, sys.platform == "win32")
+                    if sys.platform == "win32":
+                        build_release.validate_python_distribution(path, True)
+                    else:
+                        build_release.validate_python_executable(path)
                 except ValueError as exc:
-                    messagebox.showerror("Invalid portable Python", str(exc), parent=self)
+                    messagebox.showerror("Invalid Python", str(exc), parent=self)
                     return
             self.paths[key].set(path)
 
@@ -348,12 +361,18 @@ class ReleaseManager(tk.Tk):
                 if values["cc"] != self.tested_cc:
                     raise ValueError("The build compiler changed after testing; rerun checks.")
                 if not all(values[key] for key in ("python", "toolchain", "candidate")):
-                    raise ValueError("Choose the portable Python (with Tkinter), GCC and candidate folders.")
-                build_release.validate_python_distribution(values["python"], sys.platform == "win32")
+                    raise ValueError("Choose Python (with Tkinter), a GCC toolchain and a candidate folder.")
+                if sys.platform == "win32":
+                    build_release.validate_python_distribution(values["python"], True)
+                else:
+                    build_release.validate_python_executable(values["python"])
                 cmd = [console_python(), "-u", ROOT / "launcher" / "build_release.py",
                        "--python-home", values["python"], "--toolchain", values["toolchain"],
                        "--output", values["candidate"]]
-                for key, flag in (("cc", "--build-cc"), ("clang", "--clang-home"), ("notices", "--clang-notices")):
+                options = [("cc", "--build-cc")]
+                if sys.platform == "win32":
+                    options += [("clang", "--clang-home"), ("notices", "--clang-notices")]
+                for key, flag in options:
                     if values[key]:
                         cmd += [flag, values[key]]
                 self.command(cmd)

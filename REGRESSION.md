@@ -4,17 +4,17 @@
 
 From a source checkout, open `ReleaseManager.bat` on Windows or `ReleaseManager.sh` on Linux. On Linux, run
 `chmod +x ReleaseManager.sh` once if the file is not executable. This maintainer tool is not included in the player
-release. The manager itself requires Python 3 with Tkinter. Choose the portable Python, GCC, candidate, and local
-publication folders; optional Clang builds also require the exact distribution's notices.
+release. The manager itself requires Python 3 with Tkinter. Choose the Python, portable GCC, candidate, and local
+publication paths; optional Windows Clang builds also require the exact distribution's notices.
 On Windows, the manager defaults to `clang` and `clang/notices` in the project folder so the launcher offers the
 experimental Clang installation mode. Keep the matching Clang distribution and its notices there, or browse to
 another matching pair. Clear both fields for a GCC-only release. The native GCC build compiler is detected
-automatically and can also be changed. Linux builds do not include Clang.
-The portable Python field defaults to the project's `python` folder; use Browse to select another distribution.
-That folder must contain a complete, relocatable Python distribution for the target operating system, including
-Tkinter. It is separate from the Python running the manager. The manager checks it when selected and before starting
-a build; the staged copy is checked again after packaging. The `python` and `clang` folders are not tracked in the
-repository, so other checkouts must supply their own complete distributions and notices.
+automatically and can also be changed. Linux builds do not include Clang and use `clang` from the target's PATH.
+On Windows, the portable Python field defaults to the project's `python` folder; the folder must contain a complete
+relocatable distribution including Tkinter. It is checked before building and again after staging. On Linux, the
+manager defaults to `python3` on PATH and shows the detected system Clang. The release uses the target system's
+`python3` with Tkinter and compatible shader dependencies. The Windows `python` and `clang` folders are not tracked,
+so other checkouts must supply their own distributions and notices.
 
 Run the automated host checks, then build a release candidate. Validate that candidate manually and provide
 evidence for each listed manual check before publishing it locally. The manager writes an archive and a
@@ -47,7 +47,7 @@ the release until it is fixed or explained. Report the results with the template
 ## Level 0: build
 
 The commands and the 20 MB/no-toolchain package rule below are legacy SwitchRecomp checks, not the Sonic installer
-archive format. The Sonic archive intentionally bundles Python and GCC; validate it using `SONIC_INSTALL.md` and the
+archive format. The Sonic archive bundles GCC and, on Windows, Python; validate it using `SONIC_INSTALL.md` and the
 release builder's game-file scan instead. Cross-platform builds and validation still need to be recorded.
 
 From the `SwitchRecomp` folder:

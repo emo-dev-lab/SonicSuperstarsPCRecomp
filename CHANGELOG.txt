@@ -1,5 +1,7 @@
 Switch2Recomp 0.4.1 - MZ Labs
 
+- Linux releases use system Python and Clang from PATH; Windows continues to use the bundled distributions.
+- Fix Linux runtime compilation with newer GCC and the Windows Clang setup regression test with Python 3.14.
 - Optional Sonic Superstars texture refresh checks each frame to prevent stale cinematic images.
 - Optional Sonic Superstars map workaround uses base lighting for the affected material instead of the green lighting.
 - Limit NV resource manager trace results to the same number of calls as their entries, avoiding repeated log writes.

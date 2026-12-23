@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SwitchRecomp - Copyright 2026 MZ Labs
 # Licensed under the GNU Affero General Public License v3.0; see LICENSE.txt and NOTICE.txt.
-"""Build a native release using separately supplied portable Python and GCC trees."""
+"""Build a native release using a native Python and a portable GCC tree."""
 
 import argparse
 import json
@@ -34,7 +34,8 @@ FORBIDDEN_NAMES = {"exefs", "romfs", "prod.keys", "title.keys", "main.npdm", ".e
 def manifest(windows):
     executable = "Sonic Superstars.exe" if windows else "Sonic Superstars"
     module = "Sonic Superstars_code.dll" if windows else "Sonic Superstars_code.so"
-    python = "python/python.exe" if windows else "python/bin/python3"
+    python = "python/python.exe" if windows else "SonicSuperstarsLauncher"
+    prepare_args = ["-u", "{install}/launcher/setup_game.py"] if windows else ["--setup"]
     game = "data/game/"
     return {
         "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
@@ -48,7 +49,7 @@ def manifest(windows):
         }],
         "prepare": {
             "program": [python],
-            "args": ["-u", "{install}/launcher/setup_game.py", "--game={input:game}", "--data-root={install}/data"],
+            "args": prepare_args + ["--game={input:game}", "--data-root={install}/data"],
             "done": ["{install}/" + game + ".prepared", "{install}/" + game + executable,
                      "{install}/" + game + module],
             "label": "Recompiles your game locally. This can take a while.",
@@ -125,19 +126,24 @@ def validate_python_distribution(python_home, windows):
         raise ValueError("The Python distribution is missing " + str(executable))
     if windows and not (python_home / "pythonw.exe").is_file():
         raise ValueError("The Windows Python distribution must include pythonw.exe.")
+    validate_python_executable(executable, cwd=python_home)
+    return python_rel
+
+
+def validate_python_executable(executable, cwd=None):
+    executable = Path(executable)
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise ValueError("Python executable not found or not executable: " + str(executable))
     try:
         result = subprocess.run([str(executable), "-I", "-c", "import tkinter, ctypes, zlib"],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
-                                cwd=python_home, timeout=15,
+                                cwd=cwd, timeout=15,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ValueError("Could not check the Python distribution at %s: %s" % (python_home, exc)) from exc
+        raise ValueError("Could not check Python at %s: %s" % (executable, exc)) from exc
     if result.returncode:
-        raise ValueError("The Python distribution at %s must include working Tkinter, ctypes and zlib. "
-                         "Choose a portable Python folder with Tkinter; the release manager's own Python "
-                         "is separate.\n%s" %
-                         (python_home, result.stderr.strip()))
-    return python_rel
+        raise ValueError("Python at %s must include working Tkinter, ctypes and zlib.\n%s" %
+                         (executable, result.stderr.strip()))
 
 
 def copy_runtime_source(stage):
@@ -183,25 +189,34 @@ def make_release(python_home, toolchain, output, build_cc=None, clang_home=None,
         raise ValueError("Bundled Clang is currently supported only for Windows releases.")
     check_media_libraries(windows)
     python_home, toolchain, output = (Path(p).resolve() for p in (python_home, toolchain, output))
-    for source in (python_home, toolchain):
+    sources = (python_home, toolchain) if windows else (toolchain,)
+    for source in sources:
         if not source.is_dir():
             raise ValueError("Dependency folder not found: " + str(source))
         if output == source or source in output.parents:
             raise ValueError("The output folder must not be inside a dependency folder.")
-    if not (python_home / "LICENSE.txt").is_file() and not (python_home / "LICENSE").is_file():
-        raise ValueError("The Python distribution must include its license.")
-    python_rel = validate_python_distribution(python_home, windows)
+    if windows:
+        if not (python_home / "LICENSE.txt").is_file() and not (python_home / "LICENSE").is_file():
+            raise ValueError("The Python distribution must include its license.")
+        python_rel = validate_python_distribution(python_home, windows)
+        python = python_home / python_rel
+    else:
+        python = python_home
+        path_python = shutil.which("python3")
+        if not path_python or Path(path_python).resolve() != python:
+            raise ValueError("Select the system python3 found on PATH; Linux releases use python3 from PATH.")
+        validate_python_executable(python)
     shader_deps = ROOT / ".shaderdeps"
     if not shader_deps.is_dir():
         raise ValueError("Shader reader dependencies are missing. Install shader-requirements.txt into .shaderdeps "
-                         "using the selected portable Python and pip --no-deps.")
+                         "using the selected Python and pip --no-deps.")
     check_links(shader_deps)
     try:
-        run_checked([str(python_home / python_rel), "-I", "-c",
+        run_checked([str(python), "-I", "-c",
                      "import sys; sys.path.insert(0, sys.argv[1]); import UnityPy, lz4.block",
                      str(shader_deps)], cwd=ROOT)
     except RuntimeError as exc:
-        raise ValueError("Shader reader dependencies must work with the selected portable Python. "
+        raise ValueError("Shader reader dependencies must work with the selected Python. "
                          "Reinstall shader-requirements.txt into .shaderdeps using that Python.\n" + str(exc)) from exc
     optimizer = shutil.which("spirv-opt")
     if not optimizer and os.environ.get("VULKAN_SDK"):
@@ -211,7 +226,7 @@ def make_release(python_home, toolchain, output, build_cc=None, clang_home=None,
     if not optimizer:
         raise ValueError("SPIR-V Tools (spirv-opt) is required on the release build machine.")
     run_checked([optimizer, "--version"])
-    for source in (python_home, toolchain):
+    for source in sources:
         check_links(source)
     if not any(p.is_file() and ("license" in p.name.lower() or "copying" in p.name.lower())
                for p in toolchain.rglob("*")):
@@ -263,7 +278,8 @@ def make_release(python_home, toolchain, output, build_cc=None, clang_home=None,
         shutil.copy2(optimizer, shader_bin / ("spirv-opt.exe" if windows else "spirv-opt"))
         shutil.copy2(ROOT / "runtime" / "nvn" / "vk" / "third_party" / "astcenc" / "LICENSE.txt",
                      shader_bin / "LICENSE-SPIRV-Tools.txt")
-        shutil.copytree(python_home, stage / "python", symlinks=True, ignore=ignore)
+        if windows:
+            shutil.copytree(python_home, stage / "python", symlinks=True, ignore=ignore)
         shutil.copytree(toolchain, stage / "toolchain", symlinks=True, ignore=ignore)
         if clang_exe:
             (stage / "clang" / "bin").mkdir(parents=True)
@@ -292,13 +308,13 @@ def make_release(python_home, toolchain, output, build_cc=None, clang_home=None,
         switchrecomp.build_runtime(cc, str(runtime), windows, "win32" if windows else "x11", print,
                                    nvn_library=str(build_dir / "libnvn.a"))
         (stage / "assets" / "vulkan-enabled").write_text("Vulkan backend included.\n", encoding="utf-8")
-        bundled_python = stage / "python" / python_rel
+        release_python = stage / "python" / python_rel if windows else python
         bundled_cc = compiler_path(stage / "toolchain", windows)
-        print("Checking the bundled Python and compiler...", flush=True)
-        run_checked([str(bundled_python), "-I", "-c", "import tkinter, ctypes, zlib"], cwd=stage)
-        run_checked([str(bundled_python), "-I", str(stage / "tools" / "nxshader" / "nxs_live.py"), "--help"],
+        print("Checking the release Python and bundled compiler...", flush=True)
+        run_checked([str(release_python), "-I", "-c", "import tkinter, ctypes, zlib"], cwd=stage)
+        run_checked([str(release_python), "-I", str(stage / "tools" / "nxshader" / "nxs_live.py"), "--help"],
                     cwd=stage)
-        run_checked([str(bundled_python), "-I", "-c",
+        run_checked([str(release_python), "-I", "-c",
                      "import sys; sys.path.insert(0, sys.argv[1]); import UnityPy, lz4.block",
                      str(stage / "tools" / "nxshader" / "vendor")], cwd=stage)
         run_checked([str(shader_bin / ("spirv-opt.exe" if windows else "spirv-opt")), "--version"], cwd=stage)
@@ -316,7 +332,7 @@ def make_release(python_home, toolchain, output, build_cc=None, clang_home=None,
                         env=switchrecomp.cc_env(str(bundled_clang)), cwd=stage)
             run_checked([str(bundled_cc), "-shared", str(check_obj), "-o", str(check_file)],
                         env=switchrecomp.cc_env(str(bundled_cc)), cwd=stage)
-            run_checked([str(bundled_python), "-I", "-c",
+            run_checked([str(release_python), "-I", "-c",
                          "import ctypes, sys; assert ctypes.WinDLL(sys.argv[1]).compiler_check() == 1",
                          str(check_file)], env=switchrecomp.cc_env(str(bundled_cc)), cwd=stage)
             check_obj.unlink()
@@ -352,7 +368,8 @@ def make_release(python_home, toolchain, output, build_cc=None, clang_home=None,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--python-home", required=True, help="Portable Python tree with Tkinter and its license")
+    parser.add_argument("--python-home", required=True,
+                        help="Windows portable Python tree or Linux system Python executable, with Tkinter")
     parser.add_argument("--toolchain", required=True, help="Portable native GCC tree with license notices")
     parser.add_argument("--output", required=True, help="Folder for the release archive")
     parser.add_argument("--build-cc", help="Native GCC used to build the runtime and Windows launcher")
