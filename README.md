@@ -16,7 +16,7 @@ A static recompilation project and launcher for **Sonic Superstars** (targeting 
 4. Click **Install game** to compile locally into `data/game/`, then click **Play** when finished.
 
 - **Linux UI tip:** Maximize the launcher window (including in **Settings**) so all controls remain visible.
-- **RecompLauncher:** You can also add the extracted release using its included `recomplauncher.json` profile, then open the launcher afterward if you want to run the optional shader-preparation prompt.
+- **RecompLauncher:** Add the extracted release using its included `recomplauncher.json` profile. By design, starting from RecompLauncher opens `SonicSuperstarsLauncher.exe` instead of jumping straight into the game so you can prepare your Vulkan shaders first—helping prevent heavy stutter, missing artifacts, and visual glitches in-game.
 
 ## Requirements
 
