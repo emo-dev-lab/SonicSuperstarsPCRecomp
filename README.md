@@ -18,6 +18,8 @@ A static recompilation project and launcher for **Sonic Superstars** (targeting 
 - **Linux UI tip:** Maximize the launcher window (including in **Settings**) so all controls remain visible.
 - **RecompLauncher:** Add the extracted release using its included `recomplauncher.json` profile. By design, starting from RecompLauncher opens `SonicSuperstarsLauncher.exe` instead of jumping straight into the game so you can prepare your Vulkan shaders first—helping prevent heavy stutter, missing artifacts, and visual glitches in-game.
 
+> **First-run note:** On the first launch (and occasionally on later launches), the game may sit on a **black screen** for a short while before starting. This is normal—please wait for it to finish loading, and everything will run normally afterward.
+
 ## Requirements
 
 - **OS:** Windows (x64) or Linux (x64).
