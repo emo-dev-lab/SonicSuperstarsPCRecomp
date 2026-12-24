@@ -1,6 +1,6 @@
 # Sonic Superstars Recomp
 
-<a href="https://recomplauncher.com/" target="_blank">
+<a href="https://recomplauncher.com/game/sonicsuperstarspcrecomp" target="_blank">
   <img src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" alt="Get it on RecompLauncher" height="48">
 </a>
 
