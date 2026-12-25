@@ -6,6 +6,11 @@
 
 A static recompilation project and launcher for **Sonic Superstars** (targeting the **USA v1.1.8** updated game data, not a base-only dump), built on top of **SwitchRecomp** with a Vulkan/OpenGL NVN runtime and shader translation tooling.
 
+## What's new from v0.0.3-alpha
+
+- **Dual Title ID support:** Validation now accepts both `0x01008F701C074000` and `0x0100086017A72000` (targeting USA and EUROPEAN v1.1.8 updated game data and Asia version base game).
+- **Updated test suite:** `tests/test_sonic_setup.py` now exercises dump validation and nested-output checks across both supported Title IDs using `subTest`.
+
 > **Work in progress / Legal notice:** No game files, keys, firmware, or precompiled game code are included. You must supply your own legally obtained, already-extracted game folder containing `exefs/main`, `exefs/main.npdm`, and `romfs/`. The installer does not extract encrypted packages.
 
 ## Quick start
