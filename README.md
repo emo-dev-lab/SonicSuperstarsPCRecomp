@@ -71,3 +71,9 @@ Build each archive on its target x64 OS using the repo's scripts (`ReleaseManage
 
 ```bash
 python3 -m pip install --no-deps --target .shaderdeps -r shader-requirements.txt
+```
+
+## Support & community
+
+- **Patreon:** Support development on [EMODEVLAB Patreon](https://www.patreon.com/cw/EMODEVLAB).
+- **YouTube:** Follow progress, playtests, and upcoming releases on [EMO Dev Lab](https://www.youtube.com/@emo-dev-lab).
