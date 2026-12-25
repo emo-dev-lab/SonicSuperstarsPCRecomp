@@ -16,7 +16,7 @@ from icon import set_windows_icon
 from prerequisites import VulkanUnavailable, require_dotnet_10, require_vulkan_hardware
 
 ROOT = Path(__file__).resolve().parent.parent
-TITLE_ID = 0x01008F701C074000
+TITLE_IDS = (0x01008F701C074000, 0x0100086017A72000)
 GAME_NAME = "Sonic Superstars"
 
 
@@ -42,7 +42,7 @@ def validate_dump(folder):
     if len(record) < 0x18 or record[:4] != b"ACI0":
         raise ValueError("exefs/main.npdm has no valid application identity.")
     title_id = struct.unpack_from("<Q", record, 0x10)[0]
-    if title_id != TITLE_ID:
+    if title_id not in TITLE_IDS:
         raise ValueError("These files are not the supported Sonic Superstars title.")
     return folder
 

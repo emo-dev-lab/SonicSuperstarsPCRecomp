@@ -86,6 +86,16 @@ class ShaderScaleReflectionTests(unittest.TestCase):
 
 
 class SetupTests(unittest.TestCase):
+    SUPPORTED_TITLE_IDS = (0x01008F701C074000, 0x0100086017A72000)
+
+    @classmethod
+    def _default_title_id(cls):
+        if hasattr(setup_game, "TITLE_IDS") and setup_game.TITLE_IDS:
+            return next(iter(setup_game.TITLE_IDS))
+        if hasattr(setup_game, "TITLE_ID"):
+            return setup_game.TITLE_ID
+        return cls.SUPPORTED_TITLE_IDS[0]
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -99,7 +109,7 @@ class SetupTests(unittest.TestCase):
         npdm[:4] = b"META"
         struct.pack_into("<I", npdm, 0x70, 0x80)
         npdm[0x80:0x84] = b"ACI0"
-        struct.pack_into("<Q", npdm, 0x90, setup_game.TITLE_ID)
+        struct.pack_into("<Q", npdm, 0x90, self._default_title_id())
         (self.dump / "exefs" / "main.npdm").write_bytes(npdm)
         self.release = self.root / "release"
         (self.release / "bin").mkdir(parents=True)
@@ -116,10 +126,14 @@ class SetupTests(unittest.TestCase):
         npdm.write_bytes(data)
         with self.assertRaisesRegex(ValueError, "not the supported"):
             setup_game.validate_dump(self.dump)
-        struct.pack_into("<Q", data, 0x90, setup_game.TITLE_ID)
-        npdm.write_bytes(data)
-        with self.assertRaisesRegex(ValueError, "must be separate"):
-            setup_game.prepare(self.dump, self.dump / "output")
+
+        for title_id in self.SUPPORTED_TITLE_IDS:
+            with self.subTest(title_id=hex(title_id)):
+                struct.pack_into("<Q", data, 0x90, title_id)
+                npdm.write_bytes(data)
+                setup_game.validate_dump(self.dump)
+                with self.assertRaisesRegex(ValueError, "must be separate"):
+                    setup_game.prepare(self.dump, self.dump / "output")
 
     def test_success_installs_only_after_build_and_sets_workarounds(self):
         def fake_build(cmd, stage):
