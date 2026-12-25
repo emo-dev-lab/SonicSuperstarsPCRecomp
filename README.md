@@ -3,6 +3,12 @@
 <a href="https://recomplauncher.com/game/sonicsuperstarspcrecomp" target="_blank">
   <img src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" alt="Get it on RecompLauncher" height="48">
 </a>
+<br />
+<a href="https://quiverlauncher.com/apps/sonic-superstars-sonic-superstars-pc-recomp">
+  <img src="https://quiverlauncher.com/badges/available-on-quiver.png" alt="Available on Quiver Launcher" height="56" />
+</a>
+<br />
+<br />
 
 A static recompilation project and launcher for **Sonic Superstars** (targeting the **USA v1.1.8** updated game data, not a base-only dump), built on top of **SwitchRecomp** with a Vulkan/OpenGL NVN runtime and shader translation tooling.
 
